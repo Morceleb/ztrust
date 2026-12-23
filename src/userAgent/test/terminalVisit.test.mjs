@@ -18,7 +18,7 @@ test('concurrent click and RGW denial never replay', async()=>{
     const calls=[]
     const api={async post(...args){calls.push(args);throw {response:{status:403,data:{code:'RGW_403'}}}}}
     const results=await Promise.all([visit(item,api),visit(item,api)])
-    assert.deepEqual(results,['资源访问被拒绝，已停用原票据','正在申请，请稍候'])
+    assert.deepEqual(results,['访问被拒绝，授权可能已撤销。原票据已停用','正在申请，请稍候'])
     assert.deepEqual(calls,[['/auth/terminal/visit/RES_018',{},{timeout:18000}]])
 })
 test('unconfirmed 200 cannot indicate success',async()=>{
@@ -26,4 +26,10 @@ test('unconfirmed 200 cannot indicate success',async()=>{
 })
 test('expired ticket requires explicit action',async()=>{
     assert.match(await visit(item,{post:async()=>{throw {response:{status:410}}}}),/主动重新申请/)
+})
+test('manual logout requires acknowledged response',async()=>{
+    const {revokeTerminal}=await import('./src/renderer/src/utils/terminalVisit.mjs')
+    let n=0
+    await assert.rejects(revokeTerminal({post:async()=>{n++;return {data:{success:false}}}},'127.0.0.1:18900'))
+    assert.equal(n,1)
 })

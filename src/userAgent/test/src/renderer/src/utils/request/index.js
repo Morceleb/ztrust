@@ -160,7 +160,7 @@ request.interceptors.request.use(
 
         // 获取公司地址作为租户 ID（保存完整地址）
         const companyAddress = currentBaseURL || envBaseURL;
-        if (config.url?.startsWith('/auth/terminal/')) {
+        if (config.terminalLogout || config.url?.startsWith('/auth/terminal/')) {
             if (finalBaseURL !== 'http://127.0.0.1:18900' || !sessionId || !deviceId || !token) {
                 throw new Error('隔离终端会话未就绪');
             }

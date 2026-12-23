@@ -25,9 +25,15 @@ export async function visit(item, request) {
         if (status === 410 || code === 'RGW_401') return '票据已失效，请主动重新申请'
         if (status === 401) return '登录会话失效，请重新登录'
         if (status === 403) return code === 'RGW_403'
-            ? '资源访问被拒绝，已停用原票据' : '授权申请被拒绝'
+            ? '访问被拒绝，授权可能已撤销。原票据已停用' : '授权申请被拒绝'
         return '访问失败，未自动重试'
     } finally {
         inFlight.delete(id)
     }
+}
+
+export async function revokeTerminal(request, address = localStorage.getItem('companyAddress') || import.meta.env.VITE_API_BASE_URL) {
+    if (!isIsolated(address)) return
+    const result = await request.post('/auth/logout', {}, {timeout:12000, terminalLogout:true})
+    if (result.data?.success !== true) throw Error('revoke unconfirmed')
 }

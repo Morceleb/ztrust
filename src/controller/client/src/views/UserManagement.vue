@@ -48,6 +48,7 @@
                         <th class="col-avatar">头像</th>
                         <th class="col-name">用户名</th>
                         <th class="col-account">账号</th>
+                        <th>业务身份</th>
                         <th class="col-email">邮箱</th>
                         <th class="col-phone">手机</th>
                         <th class="col-status">状态</th>
@@ -68,6 +69,10 @@
                         </td>
                         <td class="col-name">{{ user.displayName || '-' }}</td>
                         <td class="col-account">{{ user.name || user.username || '-' }}</td>
+                        <td>
+                            <span v-if="user.businessIdentity || assigned.has(user.id)">{{ user.businessIdentityName || assigned.get(user.id) || user.businessIdentity }}</span>
+                            <button v-else type="button" class="spa-btn spa-btn-secondary" :disabled="!user.id || assigning" @click="openAssignment(user)">分配身份</button>
+                        </td>
                         <td class="col-email">{{ user.email }}</td>
                         <td class="col-phone">{{ user.phone }}</td>
                         <td class="col-status">
@@ -135,7 +140,7 @@
                         </td>
                     </tr>
                     <tr v-if="filteredUsers.length === 0">
-                        <td colspan="10" class="empty-cell">
+                        <td colspan="11" class="empty-cell">
                             <div class="empty-state">
                                 <svg xmlns="http://www.w3.org/2000/svg" width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1">
                                     <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/>
@@ -220,6 +225,17 @@
         </div>
 
         <!-- 轻提示 -->
+        <dialog ref="personDialog" class="person-dialog" @cancel.prevent>
+            <h3>分配业务身份</h3>
+            <p>{{ person?.name || person?.username }} · 保存后不能更换身份</p>
+            <label v-for="i in choices" :key="i.code">
+                <input type="radio" v-model="chosen" name="businessIdentity" :value="i.code" :disabled="assigning">
+                {{ i.name }}　初始信任分 {{ i.score }}
+            </label>
+            <p role="alert" v-if="identityError">{{ identityError }}</p>
+            <button type="button" class="spa-btn spa-btn-secondary" :disabled="assigning" @click="personDialog.close()">取消</button>
+            <button type="button" class="spa-btn spa-btn-primary" :disabled="!chosen || assigning" @click="confirmAssignment">{{ assigning ? '处理中…' : '确认分配' }}</button>
+        </dialog>
         <div class="toast" v-if="toastMessage">{{ toastMessage }}</div>
 
         <!-- 添加/编辑人员弹窗 -->
@@ -480,6 +496,49 @@
 </template>
 
 <script setup>
+import { apiClient as identityApi } from '@/api/axios.js'
+import { assignIdentity } from '@/utils/personIdentity.js'
+import { parseIdentities } from '@/utils/identityCatalog.js'
+async function listBusinessIdentities() {
+    const {data} = await identityApi.get('/policy/admin/role-group/business-identities')
+    if (data?.code !== 200) throw Error('身份目录读取失败')
+    return parseIdentities(data)
+}
+
+const personDialog = ref(null)
+const person = ref(null)
+const choices = ref([])
+const chosen = ref('')
+const assigned = ref(new Map())
+const assigning = ref(false)
+const identityError = ref('')
+async function openAssignment(user) {
+    if (assigning.value || !user.id || user.businessIdentity || assigned.value.has(user.id)) return
+    person.value = user
+    chosen.value = ''
+    choices.value = []
+    identityError.value = ''
+    assigning.value = true
+    personDialog.value.showModal()
+    try { choices.value = await listBusinessIdentities() }
+    catch { identityError.value = '身份目录读取失败，请关闭后重试' }
+    finally { assigning.value = false }
+}
+async function confirmAssignment() {
+    if (assigning.value || !chosen.value) return
+    assigning.value = true
+    identityError.value = ''
+    try {
+        await assignIdentity(identityApi, person.value, chosen.value, choices.value)
+        assigned.value.set(person.value.id, choices.value.find(i => i.code === chosen.value).name)
+        personDialog.value.close()
+        showToast('业务身份分配成功')
+        await fetchUsers()
+    } catch {
+        identityError.value = '分配未确认，请核对人员登记、已有身份和管理员权限'
+    } finally { assigning.value = false }
+}
+
 import { ref, computed, onMounted, onUnmounted, nextTick } from 'vue'
 import { listUsers, issueSpaToken as apiIssue, disableSpaToken as apiDisable, enableSpaToken as apiEnable, saveUser as apiSaveUser, deleteUser as apiDeleteUser, getTokenCode as apiGetTokenCode } from '@/api/user.js'
 import { getSpaStatus } from '@/api/spaAdmin.js'
@@ -2851,4 +2910,9 @@ const totalPages = computed(() => Math.ceil(totalCount.value / pageSize.value) |
     cursor: not-allowed;
     transform: none;
 }
+.person-dialog { margin:auto; padding:24px; border:0; border-radius:12px; color:#334155; }
+.person-dialog::backdrop { background:#0f172a55 }
+.person-dialog label,.person-dialog p { display:block; margin:16px 0 }
+.person-dialog button { margin-right:12px }
+.person-dialog [role=alert] { color:#b91c1c }
 </style>
