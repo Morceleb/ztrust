@@ -160,7 +160,13 @@ request.interceptors.request.use(
 
         // 获取公司地址作为租户 ID（保存完整地址）
         const companyAddress = currentBaseURL || envBaseURL;
-        if (companyAddress) {
+        if (config.url?.startsWith('/auth/terminal/')) {
+            if (finalBaseURL !== 'http://127.0.0.1:18900' || !sessionId || !deviceId || !token) {
+                throw new Error('隔离终端会话未就绪');
+            }
+            config.withCredentials = false;
+            delete config.headers['X-Tenant-ID'];
+        } else if (companyAddress) {
             config.headers['X-Tenant-ID'] = companyAddress;
         }
 

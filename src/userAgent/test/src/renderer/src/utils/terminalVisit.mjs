@@ -1,0 +1,33 @@
+const inFlight = new Set()
+
+export function isIsolated(address) {
+    return /^(?:http:\/\/)?127\.0\.0\.1:18900\/?$/.test(address)
+}
+
+export async function visit(item, request) {
+    const id = item.resourceId
+    if (typeof id !== 'string' || !/^[A-Za-z0-9_-]{1,128}$/.test(id)) return '资源标识无效'
+    const method = item.allowMethod ?? item.allow_method
+    if (method && String(method).toUpperCase() !== 'GET') return '本轮仅支持 GET 资源'
+    if (inFlight.has(id)) return '正在申请，请稍候'
+    inFlight.add(id)
+    try {
+        const result = await request.post('/auth/terminal/visit/' + id, {}, { timeout: 18000 })
+        const body = result.data
+        return result.status === 200 && body?.success === true &&
+            body.data?.status === 200 && body.data.resourceId === id
+            ? '资源访问成功' : '未能确认资源访问结果'
+    } catch (error) {
+        const status = error.response?.status
+        const code = error.response?.data?.code
+        if (status === 503) return '隔离资源服务尚未就绪'
+        if (status === 409) return '正在申请，请稍候'
+        if (status === 410 || code === 'RGW_401') return '票据已失效，请主动重新申请'
+        if (status === 401) return '登录会话失效，请重新登录'
+        if (status === 403) return code === 'RGW_403'
+            ? '资源访问被拒绝，已停用原票据' : '授权申请被拒绝'
+        return '访问失败，未自动重试'
+    } finally {
+        inFlight.delete(id)
+    }
+}

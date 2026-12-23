@@ -15,6 +15,7 @@
 import { ref, onBeforeMount } from 'vue';
 
 import request from '@/utils/request'
+import { isIsolated } from '@/utils/terminalVisit.mjs'
 
 import resourceList from '../components/resourceList.vue'
 
@@ -37,7 +38,7 @@ const fetchResources = async () => {
     }
 
     try {
-        const response = await request.get('/auth/access/resources')
+        const response = await request.get(isIsolated(baseURL) ? '/auth/terminal/resources' : '/auth/access/resources')
         console.log('[Home] 资源列表请求成功，状态:', response.status)
         resources.value = response.data?.data || []
         console.log('[Home] 最终资源数:', resources.value.length)
