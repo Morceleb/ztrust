@@ -5,7 +5,7 @@
 
 import { setPassword, getPassword as kringGet, deletePassword } from 'tauri-plugin-keyring-api';
 
-const SERVICE = 'ztrust-client';
+const SERVICE = 'ztrust-client-campus-39611';
 
 export const KeyringKeys = {
     SECURITY_CODE: 'security_code',

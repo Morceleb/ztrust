@@ -135,6 +135,7 @@ request.interceptors.request.use(
             finalBaseURL = getBaseURLFromEnv(envBaseURL);
         }
 
+        if (finalBaseURL !== 'http://127.0.0.1:18903') throw new Error('非 campus 接入地址');
         config.baseURL = finalBaseURL;
 
         // 添加认证 Token
@@ -161,7 +162,7 @@ request.interceptors.request.use(
         // 获取公司地址作为租户 ID（保存完整地址）
         const companyAddress = currentBaseURL || envBaseURL;
         if (config.terminalLogout || config.url?.startsWith('/auth/terminal/')) {
-            if (finalBaseURL !== 'http://127.0.0.1:18900' || !sessionId || !deviceId || !token) {
+            if (finalBaseURL !== 'http://127.0.0.1:18903' || !sessionId || !deviceId || !token) {
                 throw new Error('隔离终端会话未就绪');
             }
             config.withCredentials = false;

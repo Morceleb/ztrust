@@ -133,7 +133,8 @@ const loadRemoteLoginConfig = async () => {
         if (!baseURL) return;
 
         // 提取 host 用于 API 调用
-        const apiHost = extractHost(baseURL)
+        if (baseURL !== '127.0.0.1:18903') return;
+        const apiHost = 'http://127.0.0.1:18903'
         const res = await fetch(`${apiHost}/api/tenant/login-config`, {
             method: 'GET',
             headers: { 'Content-Type': 'application/json' },
@@ -233,6 +234,11 @@ const handleCompanySubmit = async () => {
 
     // 解析用户输入的地址
     const rawAddress = companyAddress.value.trim()
+    if (rawAddress !== '127.0.0.1:18903') {
+        isCompanyLoading.value = false
+        companyError.value = '本轮仅允许 campus 隔离入口 127.0.0.1:18903'
+        return
+    }
     let parsedPort = null
 
     // 检查是否包含端口号（:数字）
@@ -417,10 +423,7 @@ const handleLogin = async () => {
     needSecurityCode.value = false;
     trustedDeviceHint.value = '';
 
-    // 发送 SPA 报文打开目标端口——不再阻塞登录请求。
-    // 后台异步跑即可：失败仅记录日志，登录本身不依赖 SPA 完成。
-    // 如果未来 SPA 服务端校验不通，再回退到错误处理。
-    sendLoginSpa().catch(() => console.warn('[Login] SPA 报文发送失败'));
+    // campus 只通过 zTest → Identity HTTPS 校验 SPA，禁止 UDP。
 
     const isTauri = typeof window !== 'undefined' && window.__TAURI__ !== undefined;
 
@@ -438,7 +441,7 @@ const handleLogin = async () => {
             // 服务端要求安全码（1007）或带的安全码/设备凭证失效（1005）
             const status = err.response?.status;
             const code = err.response?.data?.code;
-            if (status === 400 && (code === '1007' || code === '1005')) {
+            if ((status === 400 || status === 403) && (code === '1007' || code === '1005')) {
                 const deviceTokenSent = !!getDeviceToken();
 
                 if (deviceTokenSent) {

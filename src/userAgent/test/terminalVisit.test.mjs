@@ -3,9 +3,9 @@ import assert from 'node:assert/strict'
 import {isIsolated,visit} from './src/renderer/src/utils/terminalVisit.mjs'
 const item = {resourceId:'RES_018',allowMethod:'GET'}
 test('exact isolated entry',()=>{
-    assert.ok(isIsolated('127.0.0.1:18900'))
-    assert.ok(isIsolated('http://127.0.0.1:18900/'))
-    assert.ok(!isIsolated('http://127.0.0.1:18900.example.org/'))
+    assert.ok(isIsolated('127.0.0.1:18903'))
+    assert.ok(isIsolated('http://127.0.0.1:18903/'))
+    assert.ok(!isIsolated('http://127.0.0.1:18903.example.org/'))
 })
 test('reject unsupported methods and paths before sending',async()=>{
     let calls=0
@@ -30,6 +30,6 @@ test('expired ticket requires explicit action',async()=>{
 test('manual logout requires acknowledged response',async()=>{
     const {revokeTerminal}=await import('./src/renderer/src/utils/terminalVisit.mjs')
     let n=0
-    await assert.rejects(revokeTerminal({post:async()=>{n++;return {data:{success:false}}}},'127.0.0.1:18900'))
+    await assert.rejects(revokeTerminal({post:async()=>{n++;return {data:{success:false}}}},'127.0.0.1:18903'))
     assert.equal(n,1)
 })

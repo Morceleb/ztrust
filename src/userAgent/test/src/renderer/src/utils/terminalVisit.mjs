@@ -1,7 +1,7 @@
 const inFlight = new Set()
 
 export function isIsolated(address) {
-    return /^(?:http:\/\/)?127\.0\.0\.1:18900\/?$/.test(address)
+    return /^(?:http:\/\/)?127\.0\.0\.1:18903\/?$/.test(address)
 }
 
 export async function visit(item, request) {
