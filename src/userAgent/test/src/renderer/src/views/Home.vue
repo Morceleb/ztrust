@@ -15,6 +15,7 @@
 import { ref, onBeforeMount } from 'vue';
 
 import request from '@/utils/request'
+import { isIsolated, accessibleResources } from '@/utils/terminalVisit.mjs'
 
 import resourceList from '../components/resourceList.vue'
 
@@ -37,9 +38,9 @@ const fetchResources = async () => {
     }
 
     try {
-        const response = await request.get('/auth/access/resources')
+        const response = await request.get(isIsolated(baseURL) ? '/auth/terminal/resources' : '/auth/access/resources')
         console.log('[Home] 资源列表请求成功，状态:', response.status)
-        resources.value = response.data?.data || []
+        resources.value = isIsolated(baseURL) ? accessibleResources(response.data) : response.data?.data || []
         console.log('[Home] 最终资源数:', resources.value.length)
     } catch (error) {
         console.error('[Home] 请求失败:', {
@@ -49,7 +50,9 @@ const fetchResources = async () => {
         });
 
         // 根据错误类型显示友好的错误信息
-        if (!error.response) {
+        if (isIsolated(baseURL)) {
+            errorMessage.value = ({401: '登录认证失效，请重新登录', 403: '没有查询资源的权限', 503: '资源服务暂不可用，请稍后手动重试'})[error.response?.status] || '资源列表未确认，请检查连接后手动重试'
+        } else if (!error.response) {
             errorMessage.value = `无法连接到服务器。请检查公司地址配置是否正确。${isTauri ? '(Tauri环境)' : ''}`;
         } else {
             errorMessage.value = `加载资源失败: ${error.response?.data?.message || error.message}`;

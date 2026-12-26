@@ -133,7 +133,8 @@ const loadRemoteLoginConfig = async () => {
         if (!baseURL) return;
 
         // 提取 host 用于 API 调用
-        const apiHost = extractHost(baseURL)
+        if (baseURL !== '127.0.0.1:18903') return;
+        const apiHost = 'http://127.0.0.1:18903'
         const res = await fetch(`${apiHost}/api/tenant/login-config`, {
             method: 'GET',
             headers: { 'Content-Type': 'application/json' },
@@ -217,6 +218,7 @@ onMounted(async () => {
 // 保存公司地址并切换到登录步骤
 // 注意：安全码输入框在"接入地址/域名"页（company step），与账号密码登录分离
 const handleCompanySubmit = async () => {
+    const isTauri = !!window.__TAURI__
     if (!companyAddress.value.trim()) {
         companyError.value = '请输入公司地址'
         return
@@ -233,6 +235,11 @@ const handleCompanySubmit = async () => {
 
     // 解析用户输入的地址
     const rawAddress = companyAddress.value.trim()
+    if (rawAddress !== '127.0.0.1:18903') {
+        isCompanyLoading.value = false
+        companyError.value = '本轮仅允许 campus 隔离入口 127.0.0.1:18903'
+        return
+    }
     let parsedPort = null
 
     // 检查是否包含端口号（:数字）
@@ -255,7 +262,10 @@ const handleCompanySubmit = async () => {
         // 只有当用户实际输入了安全码时才保存，避免空字符串覆盖原有真实安全码。
         const trimmedSecurityCode = securityCode.value.trim();
         if (trimmedSecurityCode && isTauri) {
-            await saveSecurityCode(trimmedSecurityCode);
+            if (!await saveSecurityCode(trimmedSecurityCode) || await getSecurityCode() !== trimmedSecurityCode) {
+                companyError.value = '系统密钥库保存或回读失败，请检查终端密钥库权限'
+                return
+            }
         }
 
         // 保存到 localStorage（保存完整地址，包括端口）
@@ -417,10 +427,7 @@ const handleLogin = async () => {
     needSecurityCode.value = false;
     trustedDeviceHint.value = '';
 
-    // 发送 SPA 报文打开目标端口——不再阻塞登录请求。
-    // 后台异步跑即可：失败仅记录日志，登录本身不依赖 SPA 完成。
-    // 如果未来 SPA 服务端校验不通，再回退到错误处理。
-    sendLoginSpa().catch(() => console.warn('[Login] SPA 报文发送失败'));
+    // campus 只通过 zTest → Identity HTTPS 校验 SPA，禁止 UDP。
 
     const isTauri = typeof window !== 'undefined' && window.__TAURI__ !== undefined;
 
@@ -438,7 +445,7 @@ const handleLogin = async () => {
             // 服务端要求安全码（1007）或带的安全码/设备凭证失效（1005）
             const status = err.response?.status;
             const code = err.response?.data?.code;
-            if (status === 400 && (code === '1007' || code === '1005')) {
+            if ((status === 400 || status === 403) && (code === '1007' || code === '1005')) {
                 const deviceTokenSent = !!getDeviceToken();
 
                 if (deviceTokenSent) {
@@ -542,27 +549,7 @@ const handleLogin = async () => {
             sessionStorage.setItem('auth_token', access_token);
             console.log('[Login] ✓ access_token 已保存，长度:', access_token.length);
 
-            if (isTauri) {
-                try {
-                    const deviceId = await getDeviceId();
-                    const deviceMeta = await getDeviceMeta();
-                    const deviceToken = getDeviceToken();
-
-                    // Tauri 环境：安全码从密钥库读（仅第一步成功后才存）
-                    const storedSecurityCode = await getSecurityCode();
-
-                    await invoke('save_auth_info', {
-                        token: access_token,
-                        securityCode: storedSecurityCode || '',
-                        deviceId: deviceId,
-                        licenseId: '7f8e3d2a1c9b4e6f5a0d8c2b7e4f1a3c',
-                        deviceToken: deviceToken || null,
-                    });
-                    console.log('[Login] ✓ 认证信息已保存到 Tauri store');
-                } catch (err) {
-                    console.error('[Login] 保存认证信息到 Tauri store 失败:', { name: err?.name });
-                }
-            }
+            // campus 仅在会话中使用人员令牌，禁止将其和 SPA 写入普通设置文件。
         } else {
             console.error('[Login] ✗ access_token 为空，无法保存');
         }
@@ -582,10 +569,10 @@ const handleLogin = async () => {
         router.replace('/index');
     } catch (err) {
         console.error('[Login] 登录失败:', {
-            message: err.message,
+
             code: err.code,
             status: err.response?.status,
-            responseData: err.response?.data,
+
             isTauri: isTauri,
         });
 
@@ -661,7 +648,11 @@ const handleLogin = async () => {
         const backendMessage = err.response?.data?.message;
 
         if (!err.response) {
-            loginError.value = '网络请求失败，请检查公司地址是否正确配置';
+            loginError.value = err.code === 'ERR_NETWORK' ? 'WebView 未收到接入服务响应，请检查本机连接权限和 SSH 转发'
+                : err.code === 'ECONNABORTED' ? '登录请求超时'
+                : err instanceof ReferenceError ? '登录页面初始化失败（变量未定义）'
+                : err instanceof TypeError ? '登录请求准备失败（类型错误）'
+                : '终端未能提交登录，请核对设备和接入地址';
         } else if (status === 401) {
             loginError.value = getChineseMessage(backendMessage) || '用户名或密码错误';
         } else if (status === 403) {
@@ -794,7 +785,7 @@ const handleLoginKeydown = (e) => {
                                 <path d="M7 11V7a5 5 0 0 1 10 0v4" />
                             </svg>
                         </div>
-                        <input v-model="securityCode" type="text" class="form-input" placeholder="请输入安全码"
+                        <input v-model="securityCode" type="password" autocomplete="off" class="form-input" placeholder="请输入安全码"
                             @input="clearSecurityCodeError" @keydown="handleCompanyKeydown" />
                     </div>
                     <p v-if="securityCodeError" class="error-msg">{{ securityCodeError }}</p>

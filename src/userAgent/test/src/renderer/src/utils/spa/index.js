@@ -35,6 +35,7 @@ function extractHost(address) {
  * @returns {Promise<void>}
  */
 export async function sendSpaPacket(serverAddress, tokenCode, deviceId, licenseId) {
+    if (localStorage.getItem('companyAddress') === '127.0.0.1:18903') throw Error('campus HTTPS only')
     // 提取纯 host（确保不包含端口）
     const host = extractHost(serverAddress)
 
@@ -215,6 +216,7 @@ export async function ensureSpaSent(options = {}) {
  * @returns {{ stop: () => void, intervalMs: number }}
  */
 export function startSpaHeartbeat(options = {}) {
+    if (localStorage.getItem('companyAddress') === '127.0.0.1:18903') return () => {}
     const intervalMs = options.intervalMs || 3 * 60 * 1000
     let stopped = false
 

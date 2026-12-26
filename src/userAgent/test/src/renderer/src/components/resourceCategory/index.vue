@@ -6,6 +6,7 @@
             {{ title }} ({{ items.length }})
         </h3>
 
+        <p v-if="visitMessage" role="status">{{ visitMessage }}</p>
         <div class="resource-grid" :class="viewMode">
             <div v-for="item in items" :key="item.id" class="resource-card clickable" :class="viewMode"
                 @click="handleCardClick(item)">
@@ -49,6 +50,8 @@
 import { ref, computed, onMounted } from 'vue'
 
 import './index.css'
+import { isIsolated, visit } from '../../utils/terminalVisit.mjs'
+const visitMessage = ref('')
 
 import defaultIcon from '@/assets/vue.svg'
 
@@ -89,7 +92,12 @@ const isPostMethod = (item) => {
 }
 
 // 统一点击处理
-const handleCardClick = (item) => {
+const handleCardClick = async (item) => {
+    if (isIsolated(localStorage.getItem('companyAddress') || import.meta.env.VITE_API_BASE_URL)) {
+        visitMessage.value = '正在申请访问…'
+        visitMessage.value = item.name + ' · ' + await visit(item, request)
+        return
+    }
     // 访问资源前先发送 SPA 报文以开放服务端端口（非阻塞）
     ensureSpaSent({ reason: 'resource-click' })
         .catch(() => console.warn('[ResourceCategory] SPA 报文发送失败（继续访问）'))
