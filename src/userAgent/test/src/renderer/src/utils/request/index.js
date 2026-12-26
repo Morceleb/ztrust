@@ -5,6 +5,24 @@
  */
 
 import axios from 'axios';
+import { fetch as nativeFetch } from '@tauri-apps/plugin-http';
+
+const campusRoutes = new Set(['post /auth/login', 'post /auth/logout',
+    'get /auth/terminal/resources', 'post /auth/terminal/visit/RES_018']);
+async function campusAdapter(config) {
+    const headers = {};
+    for (const key of ['Content-Type','Authorization','X-Session-Id','X-Device-Id','X-Request-Time']) {
+        const value = config.headers.get(key);
+        if (value) headers[key] = String(value);
+    }
+    const response = await nativeFetch('http://127.0.0.1:18903' + config.url, {
+        method: config.method.toUpperCase(), headers, body: config.data,
+        maxRedirections: 0, connectTimeout: 5000, signal: AbortSignal.timeout(config.timeout)
+    });
+    const result = {status: response.status, config, headers: {}, data: await response.text()};
+    if (!response.ok) throw new axios.AxiosError('接入请求被拒绝', 'ERR_BAD_RESPONSE', config, null, result);
+    return result;
+}
 import SecurityConfig from '@/config/security';
 import { getSessionId, getCachedDeviceId } from '@/api/auth';
 import sessionActivityCollector, { extractResourceId } from '@/utils/sessionActivityCollector';
@@ -137,6 +155,7 @@ request.interceptors.request.use(
 
         if (finalBaseURL !== 'http://127.0.0.1:18903') throw new Error('非 campus 接入地址');
         config.baseURL = finalBaseURL;
+        if (isTauri && campusRoutes.has(config.method + ' ' + config.url)) config.adapter = campusAdapter;
 
         // 添加认证 Token
         const token = sessionStorage.getItem('auth_token');
