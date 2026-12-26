@@ -24,8 +24,14 @@
                     </div>
                     <div class="group-info">
                         <div class="group-name">{{ group.name }}</div>
-                        <div class="group-name-actions">
-                            <button class="action-btn resources" @click="handleEditResources(group)">
+                        <div v-if="identities && isBuiltin(group, identities)" class="identity-label">
+                            业务身份 · {{ identityOf(group)?.code || group.businessIdentity || '定义缺失' }}
+                            · 初始信任分 {{ identityOf(group)?.score ?? '—' }}（只读）
+                        </div>
+                        <div v-else-if="identities" class="identity-label">普通角色</div>
+                        <div v-else>身份目录不可用，暂时只读</div>
+                        <div v-if="identities" class="group-name-actions">
+                            <button :disabled="!permissionsReady || (isBuiltin(group, identities) && !identityOf(group))" class="action-btn resources" @click="handleEditResources(group)">
                                 <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                                     <path d="M12 2L2 7l10 5 10-5-10-5z"/>
                                     <path d="M2 17l10 5 10-5"/>
@@ -33,7 +39,7 @@
                                 </svg>
                                 访问资源
                             </button>
-                            <button class="action-btn members" @click="handleEditMembers(group)">
+                            <button v-if="!isBuiltin(group, identities)" class="action-btn members" @click="handleEditMembers(group)">
                                 <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                                     <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/>
                                     <circle cx="9" cy="7" r="4"/>
@@ -42,8 +48,8 @@
                                 </svg>
                                 组成员
                             </button>
-                            <button class="action-btn delete" @click="handleDelete(group)">删除</button>
-                            <button class="action-btn edit-name" @click="handleEditName(group)">
+                            <button v-if="!isBuiltin(group, identities)" class="action-btn delete" @click="handleDelete(group)">删除</button>
+                            <button v-if="!isBuiltin(group, identities)" class="action-btn edit-name" @click="handleEditName(group)">
                                 <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                                     <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/>
                                     <path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/>
@@ -54,7 +60,7 @@
                     </div>
                 </div>
                 <div class="group-resources">
-                    <div class="resource-title">可访问资源组 ({{ (group.resourceGroups || []).length }})</div>
+                    <div class="resource-title">可访问资源组 ({{ permissionsReady ? (group.resourceGroups || []).length : "暂不可用" }})</div>
                     <div class="resource-tags">
                         <span class="resource-tag" v-for="(rg, idx) in (group.resourceGroups || [])" :key="idx">
                             {{ rg.resourceGroupName }}
@@ -69,7 +75,7 @@
                             {{ m.displayName }}
                         </span>
                     </div>
-                    <div class="member-preview-empty" v-else>暂无成员，可在编辑中添加</div>
+                    <div class="member-preview-empty" v-else>暂无成员</div>
                 </div>
             </div>
 
@@ -124,13 +130,32 @@
                 </div>
                 <div class="modal-body">
                     <div class="form-group">
-                        <label>角色组名称 <span class="required">*</span></label>
-                        <input type="text" v-model="formData.name" placeholder="请输入角色组名称" />
+                        <label>角色类型</label>
+                        <select v-model="createIdentity" :disabled="creating">
+                            <option :value="false">普通角色</option>
+                            <option :value="true" :disabled="!identities">业务身份角色</option>
+                        </select>
                     </div>
+                    <div class="form-group">
+                        <label>{{ createIdentity ? '身份名称' : '角色组名称' }} <span class="required">*</span></label>
+                        <input type="text" v-model="formData.name" :maxlength="createIdentity ? 64 : undefined" placeholder="请输入名称" />
+                    </div>
+                    <template v-if="createIdentity">
+                        <div class="form-group">
+                            <label>业务标识 *</label>
+                            <input type="text" v-model="formData.businessIdentity" maxlength="32" placeholder="大写字母开头，可含数字和下划线" />
+                        </div>
+                        <div class="form-group">
+                            <label>初始信任分 *</label>
+                            <input type="text" inputmode="decimal" v-model="formData.initialTrustScore" placeholder="0 至 100，最多两位小数" />
+                        </div>
+                        <p>身份定义创建后不可更改。默认无权限，请在“访问资源”中关联资源组并设置最高等级。</p>
+                    </template>
+                    <p v-if="creationError" role="alert">{{ creationError }}</p>
                 </div>
                 <div class="modal-footer">
                     <button class="btn" @click="closeAddModal">取消</button>
-                    <button class="btn btn-primary" @click="handleAddSubmit">确定</button>
+                    <button class="btn btn-primary" @click="handleAddSubmit" :disabled="creating">确定</button>
                 </div>
             </div>
         </div>
@@ -432,8 +457,15 @@
 
 <script setup>
 import { ref, computed, onMounted, onUnmounted, watch, nextTick } from 'vue'
+import { isBuiltin } from '../utils/subject.js'
+const identities = ref(null)
+const createIdentity = ref(false)
+const creating = ref(false)
+const creationError = ref('')
+const permissionsReady = ref(false)
+const identityOf = group => identities.value?.find(i => String(i.roleId) === String(group.id))
 import {
-    listRoleGroups, saveRoleGroup, assignUsersToRoleGroup, deleteRoleGroup, getRoleGroupDetail
+    createBusinessIdentity, listBusinessIdentities, listRoleGroups, saveRoleGroup, assignUsersToRoleGroup, deleteRoleGroup, getRoleGroupDetail
 } from '@/api/roleGroup.js'
 import { listPermissions, grantPermission, updatePermission, deletePermission } from '@/api/permission.js'
 import { listResourceGroups, getResourceGroupDetail } from '@/api/resourceGroup.js'
@@ -538,7 +570,14 @@ onUnmounted(() => {
 async function fetchRoleGroups() {
     loading.value = true
     try {
-        const res = await listRoleGroups()
+        const [res, catalog] = await Promise.all([
+            listRoleGroups(),
+            listBusinessIdentities().catch(() => {
+                showToast('业务身份目录加载失败，角色暂时只读，请刷新重试', 'error')
+                return null
+            })
+        ])
+        identities.value = catalog
         console.log('角色组数据加载完成:', { code: res?.code })
         let groupList = []
         if (res.code === 200) {
@@ -546,12 +585,19 @@ async function fetchRoleGroups() {
         } else if (Array.isArray(res)) {
             groupList = res
         }
+        for (const identity of catalog || []) {
+            if (!groupList.some(g => String(g.id) === String(identity.roleId))) {
+                groupList.push({id: identity.roleId, name: identity.name, businessIdentity: identity.code})
+            }
+        }
         // 获取权限配置列表（包含角色组-资源组-最高权限等级）
         let permissionsMap = {}
+        permissionsReady.value = false
         try {
             const permRes = await listPermissions()
-            if (permRes.code === 200 && Array.isArray(permRes.data)) {
+            if (permRes.code === 200 && permRes.success !== false && Array.isArray(permRes.data)) {
                 // 更新全局权限列表
+                permissionsReady.value = true
                 allPermissions.value = permRes.data
                 // 收集所有需要查询的资源组ID
                 const resourceGroupIds = [...new Set(permRes.data.map(p => p.resourceGroupId).filter(Boolean))]
@@ -569,13 +615,9 @@ async function fetchRoleGroups() {
                         }
                     })
                 )
-                // 构建权限映射（只添加仍存在的资源组）
+                // 名称查询失败时保留已授权的关联，避免保存时误删。
                 permRes.data.forEach(p => {
-                    const rgName = nameMap[p.resourceGroupId]
-                    // 跳过已删除的资源组（nameMap 中不存在或为空）
-                    if (!rgName) {
-                        return
-                    }
+                    const rgName = nameMap[p.resourceGroupId] || ('资源组 ' + p.resourceGroupId)
                     const roleGroupId = p.roleGroupId
                     if (!permissionsMap[roleGroupId]) {
                         permissionsMap[roleGroupId] = []
@@ -584,7 +626,7 @@ async function fetchRoleGroups() {
                         id: p.resourceGroupId,
                         resourceGroupId: p.resourceGroupId,
                         resourceGroupName: rgName,
-                        highestLevel: p.highestLevel || 1
+                        highestLevel: p.highestLevel ?? 1
                     })
                 })
             }
@@ -717,27 +759,37 @@ const filteredAvailableUsers = computed(() => {
 })
 
 const handleAdd = () => {
+    createIdentity.value = false
+    creationError.value = ''
     formData.value = emptyForm()
     showAddModal.value = true
 }
 
 const closeAddModal = () => {
-    showAddModal.value = false
+    if (!creating.value) showAddModal.value = false
 }
 
 const handleAddSubmit = async () => {
-    if (!formData.value.name?.trim()) return
+    if (creating.value) return
+    creationError.value = ''
+    creating.value = true
     try {
-        const res = await saveRoleGroup({ name: formData.value.name.trim() })
-        if (res.code === 200) {
-            showToast('角色组创建成功', 'success')
-            await fetchRoleGroups()
-            closeAddModal()
+        if (createIdentity.value) {
+            if (!identities.value) throw Error('身份目录不可用')
+            await createBusinessIdentity(formData.value)
         } else {
-            showToast(res.message || '创建失败', 'error')
+            const name = formData.value.name?.trim()
+            if (!name) throw Error('请填写角色名称')
+            const res = await saveRoleGroup({name})
+            if (res.code !== 200 || res.success === false) throw Error('角色组创建失败')
         }
+        showAddModal.value = false
+        showToast(createIdentity.value ? '身份已创建，请配置资源权限' : '角色组创建成功', 'success')
+        await fetchRoleGroups()
     } catch (e) {
-        showToast(e?.message || '网络错误', 'error')
+        creationError.value = e.response?.status === 403 ? '没有创建权限' : e.response ? '创建失败，请核对权限及标识' : e.message
+    } finally {
+        creating.value = false
     }
 }
 
@@ -958,7 +1010,8 @@ const handleResourcesSubmit = async () => {
         // 重新获取权限列表并更新 allPermissions
         try {
             const permRes = await listPermissions()
-            if (permRes.code === 200 && Array.isArray(permRes.data)) {
+            if (permRes.code === 200 && permRes.success !== false && Array.isArray(permRes.data)) {
+                permissionsReady.value = true
                 allPermissions.value = permRes.data
             }
         } catch (e) {
@@ -1097,7 +1150,7 @@ async function fetchResourceGroups() {
     transition: all 0.3s;
     display: flex;
     flex-direction: column;
-    height: 215px;
+    min-height: 215px;
     overflow: hidden;
 }
 .group-card:hover { border-color: #409eff; box-shadow: 0 4px 12px rgba(64, 158, 255, 0.1); }
@@ -1308,6 +1361,9 @@ async function fetchResourceGroups() {
     padding: 24px;
 }
 
+.identity-label { font-size: 12px; color: #606266; overflow-wrap: anywhere; }
+.add-modal select { width: 100%; padding: 8px; border: 1px solid #dcdfe6; border-radius: 6px; }
+.add-modal [role="alert"] { color: #b42318; }
 .add-modal {
     width: 100%;
     max-width: 420px;

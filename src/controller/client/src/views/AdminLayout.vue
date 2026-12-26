@@ -58,7 +58,7 @@
             </header>
 
             <div class="admin-content">
-                <router-view />
+                <router-view :key="route.meta.subjectKind" />
             </div>
         </main>
     </div>
@@ -178,6 +178,8 @@ const LoginPageIcon = {
 const menuItems = [
     { path: '/dashboard', label: '仪表盘', icon: DashboardIcon },
     { path: '/users', label: '人员管理', icon: UserIcon },
+    { path: '/api-clients', label: 'API 客户端', icon: DecisionGraphIcon },
+    { path: '/software-tools', label: '软件工具', icon: ResourceGroupIcon },
     { path: '/resources', label: '资源管理', icon: ResourceIcon },
     { path: '/user-groups', label: '用户组管理', icon: UserGroupIcon },
     { path: '/resource-groups', label: '资源组管理', icon: ResourceGroupIcon },
