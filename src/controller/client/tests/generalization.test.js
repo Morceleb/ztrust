@@ -50,3 +50,18 @@ test('目录不完整、越租户、禁用用户、业务拒绝',async()=>{
   assert.deepEqual(personChoices({id:'x',tenantId:'one'},[{...catalog[0],tenantId:'two'}]),[])
   await assert.rejects(assignIdentity({post:async()=>({data:{code:403}})},{id:'x'},'AUDIT_1',catalog),/分配未确认/)
 })
+
+test('人员分配遵守 Policy 的 64 位上限，超长标识不截断也不发送', async () => {
+  const sent = []
+  const client = {post: async path => {
+    sent.push(path)
+    return {data: {code: 200}}
+  }}
+  const id = 'a'.repeat(64)
+  await assignIdentity(client, {id}, catalog[0].code, catalog)
+  for (const invalid of [id + 'b', '.', '..', 123, 'a/b']) {
+    assert.deepEqual(personChoices({id: invalid}, catalog), [])
+    await assert.rejects(assignIdentity(client, {id: invalid}, catalog[0].code, catalog))
+  }
+  assert.deepEqual(sent, ['/policy/admin/users/' + id + '/business-identity'])
+})
