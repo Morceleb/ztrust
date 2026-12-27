@@ -17,7 +17,10 @@ async function campusAdapter(config) {
     }
     const response = await nativeFetch('http://127.0.0.1:18903' + config.url, {
         method: config.method.toUpperCase(), headers, body: config.data,
-        maxRedirections: 0, connectTimeout: 5000, signal: AbortSignal.timeout(config.timeout)
+        maxRedirections: 0, connectTimeout: 5000,
+        signal: config.signal
+            ? AbortSignal.any([config.signal, AbortSignal.timeout(config.timeout)])
+            : AbortSignal.timeout(config.timeout)
     });
     const result = {status: response.status, config, headers: {}, data: await response.text()};
     if (!response.ok) throw new axios.AxiosError('接入请求被拒绝', 'ERR_BAD_RESPONSE', config, null, result);

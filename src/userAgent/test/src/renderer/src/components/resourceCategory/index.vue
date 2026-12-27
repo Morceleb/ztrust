@@ -47,11 +47,13 @@
 </template>
 
 <script setup>
-import { ref, computed, onMounted } from 'vue'
+import { ref, computed, onMounted, onBeforeUnmount } from 'vue'
 
 import './index.css'
 import { isIsolated, visit } from '../../utils/terminalVisit.mjs'
 const visitMessage = ref('')
+const access = new AbortController()
+onBeforeUnmount(() => access.abort())
 
 import defaultIcon from '@/assets/vue.svg'
 
@@ -95,7 +97,7 @@ const isPostMethod = (item) => {
 const handleCardClick = async (item) => {
     if (isIsolated(localStorage.getItem('companyAddress') || import.meta.env.VITE_API_BASE_URL)) {
         visitMessage.value = '正在申请访问…'
-        visitMessage.value = item.name + ' · ' + await visit(item, request)
+        visitMessage.value = item.name + ' · ' + await visit(item, request, access.signal)
         return
     }
     // 访问资源前先发送 SPA 报文以开放服务端端口（非阻塞）
