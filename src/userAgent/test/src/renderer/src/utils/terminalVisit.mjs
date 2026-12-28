@@ -1,7 +1,8 @@
+import { campus } from './campusScope.mjs'
 const inFlight = new Set()
 
 export function isIsolated(address) {
-    return /^(?:http:\/\/)?127\.0\.0\.1:18903\/?$/.test(address)
+    return [campus.host, campus.origin, campus.host + '/', campus.origin + '/'].includes(address)
 }
 
 export function accessibleResources(body) {

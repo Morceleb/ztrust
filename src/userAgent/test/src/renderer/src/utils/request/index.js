@@ -1,3 +1,4 @@
+import { campus } from '../campusScope.mjs'
 /**
  * API 请求工具
  * 基于 axios 封装，支持拦截器和错误处理
@@ -7,15 +8,14 @@
 import axios from 'axios';
 import { fetch as nativeFetch } from '@tauri-apps/plugin-http';
 
-const campusRoutes = new Set(['post /auth/login', 'post /auth/logout',
-    'get /auth/terminal/resources', 'post /auth/terminal/visit/RES_018']);
+
 async function campusAdapter(config) {
     const headers = {};
     for (const key of ['Content-Type','Authorization','X-Session-Id','X-Device-Id','X-Request-Time']) {
         const value = config.headers.get(key);
         if (value) headers[key] = String(value);
     }
-    const response = await nativeFetch('http://127.0.0.1:18903' + config.url, {
+    const response = await nativeFetch(campus.origin + config.url, {
         method: config.method.toUpperCase(), headers, body: config.data,
         maxRedirections: 0, connectTimeout: 5000,
         signal: config.signal
@@ -156,9 +156,11 @@ request.interceptors.request.use(
             finalBaseURL = getBaseURLFromEnv(envBaseURL);
         }
 
-        if (finalBaseURL !== 'http://127.0.0.1:18903') throw new Error('非 campus 接入地址');
+        if (finalBaseURL !== campus.origin) throw new Error('非 campus 接入地址');
         config.baseURL = finalBaseURL;
-        if (isTauri && campusRoutes.has(config.method + ' ' + config.url)) config.adapter = campusAdapter;
+        const allowed = campus.routes.has(config.method + ' ' + config.url);
+        if (config.url?.startsWith('/auth/terminal/') && !allowed) throw Error('Outside terminal scope');
+        if (isTauri && allowed) config.adapter = campusAdapter;
 
         // 添加认证 Token
         const token = sessionStorage.getItem('auth_token');
@@ -184,7 +186,7 @@ request.interceptors.request.use(
         // 获取公司地址作为租户 ID（保存完整地址）
         const companyAddress = currentBaseURL || envBaseURL;
         if (config.terminalLogout || config.url?.startsWith('/auth/terminal/')) {
-            if (finalBaseURL !== 'http://127.0.0.1:18903' || !sessionId || !deviceId || !token) {
+            if (finalBaseURL !== campus.origin || !sessionId || !deviceId || !token) {
                 throw new Error('隔离终端会话未就绪');
             }
             config.withCredentials = false;

@@ -7,19 +7,20 @@
  * POST /identity/admin/spa/users/{userId}/able
  */
 
+import { spaStatus } from '../utils/spaStatus.js'
 import { identityClient, normalizeError } from './axios.js'
 
 /**
  * 查询用户安全码状态
  * @param {string} userId - 用户ID
- * @returns {Promise<number>} 返回 -1:未发放, 0:已禁用, 1:已启用
+ * @returns {Promise<string>} 返回 none、disabled、issued 或 unknown
  */
 export async function getSpaStatus(userId) {
   try {
     const res = await identityClient.get(`/admin/spa/users/${encodeURIComponent(userId)}/status`)
-    return res.data
-  } catch (err) {
-    return normalizeError(err)
+    return spaStatus(res)
+  } catch {
+    return 'unknown'
   }
 }
 

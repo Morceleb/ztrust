@@ -1,5 +1,7 @@
 <!-- src/views/LoginPage.vue -->
 <script setup>
+import { campus } from '../../utils/campusScope.mjs'
+
 import { ref, reactive, computed, onMounted, nextTick } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
 import { invoke } from '@tauri-apps/api/core'
@@ -133,8 +135,8 @@ const loadRemoteLoginConfig = async () => {
         if (!baseURL) return;
 
         // 提取 host 用于 API 调用
-        if (baseURL !== '127.0.0.1:18903') return;
-        const apiHost = 'http://127.0.0.1:18903'
+        if (baseURL !== campus.host) return;
+        const apiHost = campus.origin
         const res = await fetch(`${apiHost}/api/tenant/login-config`, {
             method: 'GET',
             headers: { 'Content-Type': 'application/json' },
@@ -235,9 +237,9 @@ const handleCompanySubmit = async () => {
 
     // 解析用户输入的地址
     const rawAddress = companyAddress.value.trim()
-    if (rawAddress !== '127.0.0.1:18903') {
+    if (rawAddress !== campus.host) {
         isCompanyLoading.value = false
-        companyError.value = '本轮仅允许 campus 隔离入口 127.0.0.1:18903'
+        companyError.value = '本轮仅允许 campus 隔离入口 ' + campus.host
         return
     }
     let parsedPort = null
