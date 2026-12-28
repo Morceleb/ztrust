@@ -1,0 +1,5 @@
+{
+  "identifier": "managed",
+  "windows": ["main"],
+  "permissions": []
+}

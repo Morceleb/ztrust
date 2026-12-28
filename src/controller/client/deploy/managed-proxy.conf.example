@@ -1,0 +1,18 @@
+# Include inside the approved HTTPS server after replacing both placeholders.
+# Use a static DNS name covered by the gateway certificate. Do not disable verification.
+proxy_ssl_server_name on;
+proxy_ssl_verify on;
+proxy_ssl_trusted_certificate <GATEWAY_CA_BUNDLE>;
+proxy_set_header Host $proxy_host;
+proxy_set_header X-Forwarded-Proto $scheme;
+proxy_set_header X-Request-Id $http_x_request_id;
+
+location ^~ /api/policy/ {
+    proxy_pass https://<GATEWAY_TLS_NAME>:9000/policy/api/policy/;
+}
+location ^~ /identity/admin/spa/users/ {
+    proxy_pass https://<GATEWAY_TLS_NAME>:9000;
+}
+location /identity/ { return 404; }
+location /api/ { return 404; }
+location / { try_files $uri $uri/ /index.html; }
