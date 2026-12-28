@@ -1,0 +1,38 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "ZTrust",
+  "version": "1.0.0",
+  "identifier": "com.ztrust.client.managed",
+  "build": {
+    "beforeBuildCommand": "npm run build",
+    "beforeDevCommand": "npm run dev",
+    "devUrl": "http://localhost:5173",
+    "frontendDist": "../dist"
+  },
+  "app": {
+    "withGlobalTauri": true,
+    "windows": [
+      {
+        "title": "零信任访问控制系统",
+        "label": "main",
+        "width": 1280,
+        "height": 720,
+        "resizable": true,
+        "decorations": false,
+        "transparent": false,
+        "center": true,
+        "maximizable": true
+      }
+    ],
+    "security": {
+      "csp": "default-src 'self' *; script-src 'self' 'unsafe-inline' 'unsafe-eval' *; style-src 'self' 'unsafe-inline' *; img-src 'self' data: blob: https: *; connect-src 'self' http://localhost:* https://* http://* ws://localhost:*; font-src 'self' data: *; frame-src *",
+      "capabilities": [
+        "default",
+        "managed"
+      ]
+    }
+  },
+  "bundle": {
+    "active": false
+  }
+}
