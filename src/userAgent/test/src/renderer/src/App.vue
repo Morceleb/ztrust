@@ -23,8 +23,8 @@ const mouseTracker = useMouseTracker(20)
 register('mouse', mouseTracker)
 
 // 超时处理
-const handleTimeout = () => {
-    store.dispatch('auth/timeoutLogout')
+const handleTimeout = async () => {
+    await store.dispatch('auth/timeoutLogout')
     router.push('/login')
 }
 

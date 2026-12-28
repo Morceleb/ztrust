@@ -30,7 +30,6 @@
                 <input v-model="rememberMe" type="checkbox" />
                 <span>记住登录状态</span>
               </label>
-              <button type="button" class="ghost-btn" @click="fillDefaultCredentials">使用默认账号</button>
             </div>
 
             <p v-if="error" class="error-text">{{ error }}</p>
@@ -53,17 +52,11 @@ import { isAdminLoggedIn, setAdminSession } from '@/utils/authStorage.js'
 
 const router = useRouter()
 const route = useRoute()
-const username = ref('admin')
-const password = ref('admin')
+const username = ref('')
+const password = ref('')
 const rememberMe = ref(true)
 const loading = ref(false)
 const error = ref('')
-
-const fillDefaultCredentials = () => {
-  username.value = 'admin'
-  password.value = 'admin'
-  error.value = ''
-}
 
 const handleLogin = async () => {
   error.value = ''

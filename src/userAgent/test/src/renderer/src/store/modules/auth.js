@@ -1,3 +1,4 @@
+import { revokeTerminal } from '@/utils/terminalVisit.mjs'
 import request from '@/utils/request'
 import activityMonitor from '@/utils/activityMonitorWrapper'
 import { SecurityConfig } from '@/config/security'
@@ -86,7 +87,11 @@ const actions = {
     },
 
     // 超时自动注销
-    timeoutLogout({ commit }) {
+    async timeoutLogout({ commit }) {
+        const revoke = revokeTerminal(request)
+        try { await revoke }
+        catch { console.warn('超时注销的服务端撤销未确认') }
+        finally { clearSession() }
         commit('LOGOUT')
         activityMonitor.stop()
         activityMonitor.setLoginState(false)

@@ -1,0 +1,12 @@
+{
+  "identifier": "campus",
+  "windows": ["main"],
+  "permissions": [
+    { "identifier": "http:allow-fetch", "allow": [
+      { "url": "http://127.0.0.1:18903/auth/login" },
+      { "url": "http://127.0.0.1:18903/auth/logout" },
+      { "url": "http://127.0.0.1:18903/auth/terminal/resources" },
+      { "url": "http://127.0.0.1:18903/auth/terminal/visit/RES_018" }
+    ] }
+  ]
+}

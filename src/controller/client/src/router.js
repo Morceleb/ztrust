@@ -5,6 +5,7 @@ import AdminDashboard from './views/AdminDashboard.vue'
 import UserManagement from './views/UserManagement.vue'
 import ResourceManagement from './views/ResourceManagement.vue'
 import UserGroup from './views/UserGroup.vue'
+import SubjectManagement from './views/SubjectManagement.vue'
 import ResourceGroup from './views/ResourceGroup.vue'
 import Callback from './views/Callback.vue'
 import PermissionApproval from './views/PermissionApproval.vue'
@@ -34,6 +35,9 @@ const routes = [
     children: [
       { path: 'dashboard', component: AdminDashboard },
       { path: 'users', component: UserManagement },
+      ...['api-clients', 'software-tools'].map(kind => ({
+        path: kind, component: SubjectManagement, props: { kind }, meta: { subjectKind: kind }
+      })),
       { path: 'resources', component: ResourceManagement },
       { path: 'user-groups', component: UserGroup },
       { path: 'resource-groups', component: ResourceGroup },

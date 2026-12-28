@@ -167,10 +167,10 @@
                                 <line x1="12" y1="16" x2="12.01" y2="16" />
                             </svg>
                         </div>
-                        <span class="logout-modal-text">确定注销登录账号?</span>
+                        <span class="logout-modal-text">{{ logoutError || '确定注销登录账号?' }}</span>
                     </div>
                     <div class="logout-modal-footer">
-                        <button type="button" class="logout-btn-confirm" @click="confirmLogout">确定</button>
+                        <button type="button" class="logout-btn-confirm" :disabled="revoking" @click="confirmLogout">确定</button>
                         <button type="button" class="logout-btn-cancel" @click="showLogoutModal = false">取消</button>
                     </div>
                 </div>
@@ -183,6 +183,7 @@
 import { ref, computed, provide, onMounted, onUnmounted, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import request from '@/utils/request'
+import { revokeTerminal } from '@/utils/terminalVisit.mjs'
 import store from '@/store'
 
 import tittleBar from '@/components/TittleBar/index.vue'
@@ -235,9 +236,18 @@ const handleLogout = () => {
     showLogoutModal.value = true
 }
 
-const confirmLogout = () => {
+const revoking = ref(false)
+const logoutError = ref('')
+const confirmLogout = async () => {
+    if (revoking.value) return
+    revoking.value = true
+    try { await revokeTerminal(request) }
+    catch {
+        logoutError.value = '会话撤销未确认，请重试注销'
+        return
+    } finally { revoking.value = false }
     showLogoutModal.value = false
-    store.dispatch('auth/logout')
+    await store.dispatch('auth/logout')
     router.push('/login')
 }
 

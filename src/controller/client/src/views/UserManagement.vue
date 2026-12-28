@@ -48,6 +48,7 @@
                         <th class="col-avatar">头像</th>
                         <th class="col-name">用户名</th>
                         <th class="col-account">账号</th>
+                        <th>业务身份</th>
                         <th class="col-email">邮箱</th>
                         <th class="col-phone">手机</th>
                         <th class="col-status">状态</th>
@@ -68,6 +69,13 @@
                         </td>
                         <td class="col-name">{{ user.displayName || '-' }}</td>
                         <td class="col-account">{{ user.name || user.username || '-' }}</td>
+                        <td>
+                            <span v-if="user.businessIdentity || assigned.has(user.id)">{{ user.businessIdentityName || assigned.get(user.id)?.name || user.businessIdentity }}
+                                <small style="display:block">初始信任分 {{ user.initialTrustScore ?? assigned.get(user.id)?.score ?? '—' }}</small>
+                            </span>
+                            <button v-else type="button" class="spa-btn spa-btn-secondary" :disabled="!user.id || user.isForbidden || user.isDeleted || assigning" @click="openAssignment(user)">分配身份</button>
+                            <small v-if="user.currentTrustScore != null || user.dynamicTrustScore != null" style="display:block">当前动态信任分 {{ user.currentTrustScore ?? user.dynamicTrustScore }}</small>
+                        </td>
                         <td class="col-email">{{ user.email }}</td>
                         <td class="col-phone">{{ user.phone }}</td>
                         <td class="col-status">
@@ -78,7 +86,7 @@
                             <span
                                 class="spa-badge"
                                 :class="[
-                                    'spa-' + (user.spaStatus || 'none'),
+                                    'spa-' + (user.spaStatus || 'unknown'),
                                     { 'spa-clickable': user.spaStatus === 'issued' || user.spaStatus === 'disabled' }
                                 ]"
                                 :title="getSpaStatusTooltip(user.spaStatus)"
@@ -135,7 +143,7 @@
                         </td>
                     </tr>
                     <tr v-if="filteredUsers.length === 0">
-                        <td colspan="10" class="empty-cell">
+                        <td colspan="11" class="empty-cell">
                             <div class="empty-state">
                                 <svg xmlns="http://www.w3.org/2000/svg" width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1">
                                     <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/>
@@ -220,6 +228,18 @@
         </div>
 
         <!-- 轻提示 -->
+        <dialog ref="personDialog" class="person-dialog" @cancel.prevent>
+            <h3>分配业务身份</h3>
+            <p>{{ person?.name || person?.username }} · 保存后不能更换身份</p>
+            <label v-for="i in choices" :key="i.code">
+                <input type="radio" v-model="chosen" name="businessIdentity" :value="i.code" :disabled="assigning">
+                {{ i.name }}（{{ i.code }}）　初始信任分 {{ i.score }}
+                <small v-if="chosen === i.code">基础权限{{ Array.isArray(i.permissions) ? (i.permissions.map(permissionText).join('、') || '暂无') : '未提供' }}</small>
+            </label>
+            <p role="alert" v-if="identityError">{{ identityError }}</p>
+            <button type="button" class="spa-btn spa-btn-secondary" :disabled="assigning" @click="personDialog.close()">取消</button>
+            <button type="button" class="spa-btn spa-btn-primary" :disabled="!chosen || assigning" @click="confirmAssignment">{{ assigning ? '处理中…' : '确认分配' }}</button>
+        </dialog>
         <div class="toast" v-if="toastMessage">{{ toastMessage }}</div>
 
         <!-- 添加/编辑人员弹窗 -->
@@ -480,10 +500,53 @@
 </template>
 
 <script setup>
+import { apiClient as identityApi } from '@/api/axios.js'
+import { permissionText } from '@/utils/subject.js'
+import { assignIdentity, personChoices } from '@/utils/personIdentity.js'
+import { listBusinessIdentities } from '@/api/roleGroup.js'
+
+const personDialog = ref(null)
+const person = ref(null)
+const choices = ref([])
+const chosen = ref('')
+const assigned = ref(new Map())
+const assigning = ref(false)
+const identityError = ref('')
+async function openAssignment(user) {
+    if (assigning.value || !user.id || user.businessIdentity || assigned.value.has(user.id)) return
+    person.value = user
+    chosen.value = ''
+    choices.value = []
+    identityError.value = ''
+    assigning.value = true
+    personDialog.value.showModal()
+    try {
+        choices.value = personChoices(user, await listBusinessIdentities())
+        if (!choices.value.length) identityError.value = '暂无可分配身份，请核对人员登记和同租户身份目录'
+    }
+    catch { identityError.value = '身份目录读取失败，请关闭后重试' }
+    finally { assigning.value = false }
+}
+async function confirmAssignment() {
+    if (assigning.value || !chosen.value) return
+    assigning.value = true
+    identityError.value = ''
+    try {
+        await assignIdentity(identityApi, person.value, chosen.value, choices.value)
+        assigned.value.set(person.value.id, choices.value.find(i => i.code === chosen.value))
+        personDialog.value.close()
+        showToast('业务身份分配成功')
+        await fetchUsers()
+    } catch {
+        identityError.value = '分配未确认，请核对人员登记、已有身份和管理员权限'
+    } finally { assigning.value = false }
+}
+
 import { ref, computed, onMounted, onUnmounted, nextTick } from 'vue'
 import { listUsers, issueSpaToken as apiIssue, disableSpaToken as apiDisable, enableSpaToken as apiEnable, saveUser as apiSaveUser, deleteUser as apiDeleteUser, getTokenCode as apiGetTokenCode } from '@/api/user.js'
+import { canIssue, canManage } from '@/utils/spaStatus.js'
 import { getSpaStatus } from '@/api/spaAdmin.js'
-import { listRoleGroups, getRoleGroupDetail, assignUsersToRoleGroup } from '@/api/roleGroup.js'
+import { listOrdinaryRoles, getRoleGroupDetail, assignUsersToRoleGroup } from '@/api/roleGroup.js'
 import * as XLSX from 'xlsx'
 
 const loading = ref(false)
@@ -560,8 +623,7 @@ const confirmDelete = async () => {
     deletingUserId.value = userId
     try {
         // 1. 先获取所有角色组，查找包含该用户的角色组
-        const roleGroupsRes = await listRoleGroups()
-        const groupList = Array.isArray(roleGroupsRes?.data) ? roleGroupsRes.data : (Array.isArray(roleGroupsRes) ? roleGroupsRes : [])
+        const {roles: groupList} = await listOrdinaryRoles()
         const groupsWithUser = await Promise.all(
             groupList.map(async (group) => {
                 try {
@@ -904,20 +966,11 @@ async function fetchUsers() {
 }
 
 async function fetchSpaStatusAll() {
-    if (!users.value.length) return
-    const ids = users.value.map(u => u.id)
-    const results = await Promise.allSettled(ids.map(id => getSpaStatus(id)))
-    results.forEach((result, index) => {
-        const i = findUserIndex(ids[index])
-        if (i === -1) return
-        if (result.status === 'fulfilled' && typeof result.value === 'object' && result.value.code === 200) {
-            // data: -1 未发放, 0 已禁用, 1 已启用
-            const statusMap = { '-1': 'none', '0': 'disabled', '1': 'issued' }
-            users.value[i].spaStatus = statusMap[String(result.value.data)] || 'none'
-        } else {
-            users.value[i].spaStatus = users.value[i].spaStatus || 'none'
-        }
-    })
+    await Promise.all(users.value.map(async user => {
+        user.spaStatus = 'unknown'
+        const status = await getSpaStatus(user.id)
+        if (user.spaStatus === 'unknown') user.spaStatus = status
+    }))
 }
 
 onMounted(() => {
@@ -946,44 +999,34 @@ function setUserSpaStatus(userId, status) {
 
 const spaStatusText = (s) => {
     const map = { none: '未发放', issued: '已发放', disabled: '已禁用', updating: '更新中' }
-    return map[s] || map.none
+    return map[s] || '状态未知'
 }
 
 const primarySpaLabel = (user) => {
-    const s = user.spaStatus || 'none'
+    const s = user.spaStatus || 'unknown'
+    if (s === 'unknown') return '请刷新状态'
     if (s === 'none') return '发放安全码'
     return '更新安全码'
 }
 
 const secondarySpaLabel = (user) => {
-    const s = user.spaStatus || 'none'
+    const s = user.spaStatus || 'unknown'
     if (s === 'none') return '禁用安全码'
     if (s === 'disabled') return '启用安全码'
     return '禁用安全码'
 }
 
-const primarySpaDisabled = (user) => {
-    const s = user.spaStatus || 'none'
-    if (s === 'updating') return true
-    if (s === 'disabled') return true
-    return loadingSpaUserId.value === user.id
-}
-
-const secondarySpaDisabled = (user) => {
-    const s = user.spaStatus || 'none'
-    if (s === 'none') return true
-    if (s === 'updating') return true
-    return loadingSpaUserId.value === user.id
-}
+const primarySpaDisabled = user => loadingSpaUserId.value != null || !canIssue(user.spaStatus)
+const secondarySpaDisabled = user => loadingSpaUserId.value != null || !canManage(user.spaStatus)
 
 const getSpaStatusTooltip = (status) => {
     if (status === 'none') return '请先发放安全码'
     if (status === 'issued' || status === 'disabled') return '点击查看安全码'
-    return ''
+    return '状态未确认，请刷新人员列表'
 }
 
 async function onViewTokenCode(user) {
-    if (user.spaStatus === 'none') return
+    if (secondarySpaDisabled(user)) return
     try {
         const res = await apiGetTokenCode(user.id)
         if (res.code === 200 && res.data) {
@@ -999,11 +1042,10 @@ async function onViewTokenCode(user) {
 }
 
 async function onPrimarySpa(user) {
-    const s = user.spaStatus || 'none'
-    const rotate = s !== 'none'
-    const spaBeforeRotate = s
+    if (primarySpaDisabled(user)) return
+    const rotate = user.spaStatus === 'issued'
     loadingSpaUserId.value = user.id
-    if (rotate) setUserSpaStatus(user.id, 'updating')
+    setUserSpaStatus(user.id, 'updating')
     try {
         console.log('发放安全码请求:', { rotate })
         const res = await apiIssue(user.id, rotate)
@@ -1015,28 +1057,20 @@ async function onPrimarySpa(user) {
             showToast(rotate ? '安全码已轮转' : '安全码已发放')
             return
         }
-        if (res.code === 500 && String(res.message || '').includes('已有安全码')) {
-            setUserSpaStatus(user.id, 'issued')
-            showToast('该用户已有安全码，请使用「更新安全码」轮转')
-            return
-        }
-        showToast(res.message || '操作失败')
-    } catch (e) {
-        console.error('发放安全码异常:', { name: e?.name, status: e?.response?.status })
-        showToast(e?.message || '网络错误')
+        showToast('发放结果未确认，请刷新人员列表')
+    } catch {
+        showToast('发放结果未确认，请刷新人员列表')
     } finally {
         loadingSpaUserId.value = null
-        const i = findUserIndex(user.id)
-        if (i !== -1 && users.value[i].spaStatus === 'updating') {
-            users.value[i].spaStatus = spaBeforeRotate === 'disabled' ? 'disabled' : 'issued'
-        }
+        if (user.spaStatus === 'updating') user.spaStatus = 'unknown'
     }
 }
 
 async function onSecondarySpa(user) {
-    const s = user.spaStatus || 'none'
-    if (s === 'none') return
+    if (secondarySpaDisabled(user)) return
+    const s = user.spaStatus
     loadingSpaUserId.value = user.id
+    setUserSpaStatus(user.id, 'updating')
     try {
         if (s === 'disabled') {
             const res = await apiEnable(user.id)
@@ -1059,6 +1093,7 @@ async function onSecondarySpa(user) {
         showToast(e?.message || '网络错误')
     } finally {
         loadingSpaUserId.value = null
+        if (user.spaStatus === 'updating') user.spaStatus = 'unknown'
     }
 }
 
@@ -2851,4 +2886,9 @@ const totalPages = computed(() => Math.ceil(totalCount.value / pageSize.value) |
     cursor: not-allowed;
     transform: none;
 }
+.person-dialog { margin:auto; padding:24px; border:0; border-radius:12px; color:#334155; }
+.person-dialog::backdrop { background:#0f172a55 }
+.person-dialog label,.person-dialog p { display:block; margin:16px 0 }
+.person-dialog button { margin-right:12px }
+.person-dialog [role=alert] { color:#b91c1c }
 </style>
